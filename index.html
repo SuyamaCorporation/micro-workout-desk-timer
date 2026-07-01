@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>マイクロワークアウト デスク タイマー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes pulse-ring {
+    0% { transform: scale(1); opacity: 0.8; }
+    100% { transform: scale(1.5); opacity: 0; }
+  }
+  .pulse-ring { animation: pulse-ring 1s infinite; }
+  @keyframes countdown-anim {
+    from { stroke-dashoffset: 0; }
+    to { stroke-dashoffset: 283; }
+  }
+  .timer-progress { transition: stroke-dashoffset 1s linear; }
+</style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex flex-col" role="main">
+
+<header class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between">
+  <div class="flex items-center gap-3">
+    <div class="text-2xl" aria-hidden="true">💪</div>
+    <div>
+      <h1 class="text-lg font-bold">マイクロワークアウト デスク タイマー</h1>
+      <p class="text-xs text-gray-400">1時間ごとに超短時間エクササイズで体を動かそう</p>
+    </div>
+  </div>
+  <div class="flex items-center gap-2">
+    <div id="hourly-status" class="text-xs text-gray-500 text-right">
+      <div>次回通知まで</div>
+      <div id="hourly-countdown" class="text-yellow-400 font-mono">—</div>
+    </div>
+  </div>
+</header>
+
+<div class="flex-1 flex flex-col lg:flex-row gap-0">
+
+  <!-- Timer Main -->
+  <div class="flex-1 flex flex-col items-center justify-center p-6 gap-6">
+
+    <!-- Exercise Card -->
+    <div id="exercise-card" class="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-md text-center shadow-xl">
+      <div id="exercise-emoji" class="text-7xl mb-3" aria-hidden="true">🏃</div>
+      <h2 id="exercise-name" class="text-2xl font-bold text-white mb-1">準備完了</h2>
+      <p id="exercise-desc" class="text-gray-400 text-sm mb-3">「スタート」を押してエクササイズを開始</p>
+      <div class="flex items-center justify-center gap-3">
+        <span id="exercise-duration-badge" class="bg-blue-900 text-blue-300 text-xs px-2 py-1 rounded-full">— 秒</span>
+        <span id="exercise-intensity-badge" class="bg-gray-700 text-gray-300 text-xs px-2 py-1 rounded-full">—</span>
+      </div>
+    </div>
+
+    <!-- Timer Circle -->
+    <div class="relative w-48 h-48" role="timer" aria-label="残り時間タイマー">
+      <svg class="absolute inset-0 -rotate-90" width="192" height="192">
+        <circle cx="96" cy="96" r="88" fill="none" stroke="#1f2937" stroke-width="8"/>
+        <circle id="timer-ring" cx="96" cy="96" r="88" fill="none"
+          stroke="#3b82f6" stroke-width="8" stroke-linecap="round"
+          stroke-dasharray="553" stroke-dashoffset="0"
+          class="timer-progress"/>
+      </svg>
+      <div class="absolute inset-0 flex flex-col items-center justify-center">
+        <div id="timer-display" class="text-5xl font-mono font-bold text-white">0:00</div>
+        <div id="timer-phase" class="text-xs text-gray-500 mt-1">待機中</div>
+      </div>
+      <!-- Pulse ring for active -->
+      <div id="pulse-ring-el" class="hidden absolute inset-2 rounded-full border-2 border-blue-400 pulse-ring"></div>
+    </div>
+
+    <!-- Controls -->
+    <div class="flex gap-3">
+      <button id="btn-start" aria-label="ワークアウト開始"
+        class="bg-blue-600 hover:bg-blue-500 text-white px-8 py-3 rounded-xl font-bold text-lg transition-colors shadow-lg">
+        ▶ スタート
+      </button>
+      <button id="btn-skip" aria-label="次のエクササイズへスキップ" disabled
+        class="bg-gray-700 hover:bg-gray-600 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-3 rounded-xl font-medium transition-colors">
+        ⏭ スキップ
+      </button>
+      <button id="btn-stop" aria-label="停止" disabled
+        class="bg-red-700 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white px-5 py-3 rounded-xl font-medium transition-colors">
+        ■ 停止
+      </button>
+    </div>
+
+    <!-- Settings -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-4 w-full max-w-md">
+      <h3 class="text-sm font-semibold text-gray-400 mb-3">設定</h3>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block" for="sets-count">セット数</label>
+          <select id="sets-count" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="1">1セット</option>
+            <option value="2">2セット</option>
+            <option value="3" selected>3セット</option>
+            <option value="5">5セット</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-xs text-gray-500 mb-1 block" for="rest-time">休憩時間</label>
+          <select id="rest-time" class="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500">
+            <option value="10">10秒</option>
+            <option value="20" selected>20秒</option>
+            <option value="30">30秒</option>
+          </select>
+        </div>
+      </div>
+      <div class="mt-3">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input id="chk-random" type="checkbox" checked class="rounded border-gray-600 bg-gray-800 text-blue-600 focus:ring-blue-500 w-4 h-4">
+          <span class="text-xs text-gray-400">ランダム順序でエクササイズを提示</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Panel: Calendar + Exercise List -->
+  <div class="w-full lg:w-80 bg-gray-900 border-t lg:border-t-0 lg:border-l border-gray-800 flex flex-col">
+
+    <!-- Weekly Calendar -->
+    <div class="p-4 border-b border-gray-800">
+      <h3 class="font-semibold text-sm text-gray-300 mb-3">週間実施カレンダー</h3>
+      <div id="weekly-calendar" class="grid grid-cols-7 gap-1" role="grid" aria-label="週間実施カレンダー"></div>
+      <div class="mt-3 flex items-center gap-3 text-xs text-gray-500">
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded bg-blue-600"></div>実施あり</div>
+        <div class="flex items-center gap-1"><div class="w-3 h-3 rounded bg-gray-700"></div>未実施</div>
+      </div>
+      <div class="mt-2 text-xs text-gray-500">
+        今週の合計: <span id="weekly-total" class="text-white font-medium">0</span> 回
+      </div>
+    </div>
+
+    <!-- Today's Log -->
+    <div class="p-4 border-b border-gray-800 flex-1 overflow-y-auto">
+      <h3 class="font-semibold text-sm text-gray-300 mb-2">本日の記録</h3>
+      <div id="today-log" class="space-y-1" aria-live="polite" aria-label="本日の実施記録"></div>
+      <div id="today-empty" class="text-xs text-gray-600 py-2">まだ記録がありません</div>
+    </div>
+
+    <!-- Exercise List -->
+    <div class="p-4">
+      <h3 class="font-semibold text-sm text-gray-300 mb-2">エクササイズ一覧</h3>
+      <div class="space-y-1" role="list">
+        <div id="exercise-list" class="space-y-1 max-h-48 overflow-y-auto"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Notification Banner -->
+<div id="notif-banner" class="hidden fixed top-4 left-1/2 -translate-x-1/2 bg-yellow-500 text-black px-6 py-3 rounded-full font-bold shadow-2xl z-50 text-sm"
+  role="alert" aria-live="assertive">
+  ⏰ 1時間経過！ストレッチの時間です
+</div>
+
+<script>
+const EXERCISES = [
+  { id: 'squat',    name: 'スクワット',     emoji: '🦵', desc: '肩幅に足を開き、ゆっくり腰を落として戻す', duration: 60, intensity: '中' },
+  { id: 'pushup',   name: 'プッシュアップ',  emoji: '💪', desc: '膝付きでも可。胸を床に近づけてゆっくり戻す', duration: 45, intensity: '中' },
+  { id: 'plank',    name: 'プランク',        emoji: '🏋️', desc: '肘をついてまっすぐ体を伸ばしてキープ', duration: 30, intensity: '高' },
+  { id: 'shoulder', name: '肩回し',          emoji: '🔄', desc: '前・後ろに大きくゆっくり肩を回す', duration: 30, intensity: '低' },
+  { id: 'neck',     name: '首ストレッチ',    emoji: '🧘', desc: '左右・前後にゆっくり首を傾けて伸ばす', duration: 30, intensity: '低' },
+  { id: 'calf',     name: 'カーフレイズ',    emoji: '🦶', desc: 'かかとを上げてつま先立ちを繰り返す', duration: 45, intensity: '低' },
+  { id: 'stretch',  name: '体側ストレッチ',  emoji: '🌿', desc: '両手を頭上に上げ、左右に体を倒して体側を伸ばす', duration: 40, intensity: '低' },
+  { id: 'jumping',  name: 'ジャンピングジャック', emoji: '⭐', desc: '両手両足を広げてジャンプ、繰り返す', duration: 45, intensity: '高' },
+  { id: 'desk-row', name: 'デスクロウ',      emoji: '💼', desc: '机に手をついて体を引き上げる背中ストレッチ', duration: 30, intensity: '低' },
+  { id: 'breath',   name: '腹式呼吸',        emoji: '🌬️', desc: '深くゆっくり腹から息を吸って吐く', duration: 60, intensity: '低' },
+];
+
+const CIRCUMFERENCE = 2 * Math.PI * 88;
+
+let state = {
+  running: false,
+  phase: 'idle', // idle | exercise | rest | done
+  currentExercise: null,
+  currentSet: 0,
+  totalSets: 3,
+  queue: [],
+  remainingTime: 0,
+  interval: null,
+  totalDuration: 0,
+};
+
+let hourlyTimer = null;
+let hourlySecondsLeft = 3600;
+
+function loadData() {
+  try { return JSON.parse(localStorage.getItem('mwdt_log') || '{}'); } catch { return {}; }
+}
+function saveData(data) { localStorage.setItem('mwdt_log', JSON.stringify(data)); }
+
+function todayKey() { return new Date().toISOString().slice(0, 10); }
+
+function logCompletion(exerciseName) {
+  const data = loadData();
+  const key = todayKey();
+  if (!data[key]) data[key] = [];
+  data[key].push({ name: exerciseName, time: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }) });
+  saveData(data);
+  renderCalendar();
+  renderTodayLog();
+}
+
+function renderCalendar() {
+  const cal = document.getElementById('weekly-calendar');
+  const data = loadData();
+  const days = ['日', '月', '火', '水', '木', '金', '土'];
+  const today = new Date();
+  const dayOfWeek = today.getDay();
+  cal.innerHTML = '';
+  let weekTotal = 0;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - dayOfWeek + i);
+    const key = d.toISOString().slice(0, 10);
+    const count = data[key]?.length || 0;
+    if (count > 0) weekTotal += count;
+    const isToday = key === todayKey();
+    const cell = document.createElement('div');
+    cell.className = `flex flex-col items-center gap-0.5 p-1 rounded cursor-default`;
+    cell.setAttribute('role', 'gridcell');
+    cell.setAttribute('aria-label', `${days[i]}曜日 ${count}回`);
+    cell.innerHTML = `
+      <div class="text-xs ${isToday ? 'text-blue-400 font-bold' : 'text-gray-500'}">${days[i]}</div>
+      <div class="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold
+        ${count > 0 ? 'bg-blue-600 text-white' : isToday ? 'bg-gray-700 border border-blue-600 text-gray-400' : 'bg-gray-800 text-gray-600'}">
+        ${count > 0 ? count : ''}
+      </div>`;
+    cal.appendChild(cell);
+  }
+  document.getElementById('weekly-total').textContent = weekTotal;
+}
+
+function renderTodayLog() {
+  const data = loadData();
+  const log = data[todayKey()] || [];
+  const container = document.getElementById('today-log');
+  const empty = document.getElementById('today-empty');
+  container.innerHTML = '';
+  empty.classList.toggle('hidden', log.length > 0);
+  log.slice().reverse().slice(0, 10).forEach(entry => {
+    const div = document.createElement('div');
+    div.className = 'flex items-center gap-2 text-xs py-1';
+    div.innerHTML = `<span class="text-gray-600">${entry.time}</span><span class="text-gray-300">${entry.name}</span>`;
+    container.appendChild(div);
+  });
+}
+
+function renderExerciseList() {
+  const list = document.getElementById('exercise-list');
+  EXERCISES.forEach(ex => {
+    const div = document.createElement('div');
+    div.className = 'flex items-center gap-2 text-xs py-1';
+    div.setAttribute('role', 'listitem');
+    div.innerHTML = `<span>${ex.emoji}</span>
+      <span class="text-gray-300 flex-1">${ex.name}</span>
+      <span class="text-gray-600">${ex.duration}秒</span>
+      <span class="text-xs px-1.5 py-0.5 rounded ${ex.intensity === '高' ? 'bg-red-900 text-red-300' : ex.intensity === '中' ? 'bg-yellow-900 text-yellow-300' : 'bg-green-900 text-green-300'}">${ex.intensity}</span>`;
+    list.appendChild(div);
+  });
+}
+
+function buildQueue() {
+  const exercises = [...EXERCISES];
+  if (document.getElementById('chk-random').checked) {
+    for (let i = exercises.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [exercises[i], exercises[j]] = [exercises[j], exercises[i]];
+    }
+  }
+  return exercises;
+}
+
+function showExercise(ex) {
+  document.getElementById('exercise-emoji').textContent = ex.emoji;
+  document.getElementById('exercise-name').textContent = ex.name;
+  document.getElementById('exercise-desc').textContent = ex.desc;
+  document.getElementById('exercise-duration-badge').textContent = `${ex.duration} 秒`;
+  const badge = document.getElementById('exercise-intensity-badge');
+  badge.textContent = `強度: ${ex.intensity}`;
+  badge.className = `text-xs px-2 py-1 rounded-full ${ex.intensity === '高' ? 'bg-red-900 text-red-300' : ex.intensity === '中' ? 'bg-yellow-900 text-yellow-300' : 'bg-green-900 text-green-300'}`;
+}
+
+function updateTimerDisplay(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  document.getElementById('timer-display').textContent = `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function updateTimerRing(ratio) {
+  const offset = CIRCUMFERENCE * (1 - ratio);
+  document.getElementById('timer-ring').style.strokeDashoffset = offset;
+}
+
+function startWorkout() {
+  state.totalSets = parseInt(document.getElementById('sets-count').value);
+  state.queue = buildQueue();
+  state.currentSet = 0;
+  state.running = true;
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-skip').disabled = false;
+  document.getElementById('btn-stop').disabled = false;
+  document.getElementById('pulse-ring-el').classList.remove('hidden');
+  nextExercise();
+}
+
+function nextExercise() {
+  if (state.currentSet >= state.totalSets * EXERCISES.length) {
+    finishWorkout();
+    return;
+  }
+  const idx = state.currentSet % EXERCISES.length;
+  state.currentExercise = state.queue[idx];
+  state.currentSet++;
+  state.phase = 'exercise';
+  state.remainingTime = state.currentExercise.duration;
+  state.totalDuration = state.currentExercise.duration;
+  document.getElementById('timer-phase').textContent = `エクササイズ ${state.currentSet} / ${state.totalSets}`;
+  document.getElementById('timer-ring').style.stroke = '#3b82f6';
+  showExercise(state.currentExercise);
+  updateTimerDisplay(state.remainingTime);
+  updateTimerRing(1);
+  clearInterval(state.interval);
+  state.interval = setInterval(tick, 1000);
+}
+
+function startRest() {
+  state.phase = 'rest';
+  const restTime = parseInt(document.getElementById('rest-time').value);
+  state.remainingTime = restTime;
+  state.totalDuration = restTime;
+  document.getElementById('exercise-name').textContent = '休憩中...';
+  document.getElementById('exercise-desc').textContent = '次のエクササイズまでリラックスしましょう';
+  document.getElementById('exercise-emoji').textContent = '😌';
+  document.getElementById('timer-phase').textContent = '休憩';
+  document.getElementById('timer-ring').style.stroke = '#10b981';
+  updateTimerDisplay(state.remainingTime);
+  updateTimerRing(1);
+  clearInterval(state.interval);
+  state.interval = setInterval(tick, 1000);
+}
+
+function tick() {
+  state.remainingTime--;
+  updateTimerDisplay(state.remainingTime);
+  updateTimerRing(state.remainingTime / state.totalDuration);
+  if (state.remainingTime <= 0) {
+    if (state.phase === 'exercise') {
+      logCompletion(state.currentExercise.name);
+      if (state.currentSet < state.totalSets) {
+        startRest();
+      } else {
+        finishWorkout();
+      }
+    } else if (state.phase === 'rest') {
+      nextExercise();
+    }
+  }
+}
+
+function finishWorkout() {
+  clearInterval(state.interval);
+  state.running = false;
+  state.phase = 'done';
+  document.getElementById('exercise-emoji').textContent = '🎉';
+  document.getElementById('exercise-name').textContent = 'お疲れ様でした！';
+  document.getElementById('exercise-desc').textContent = 'ワークアウト完了！継続は力なりです';
+  document.getElementById('timer-display').textContent = '完了';
+  document.getElementById('timer-phase').textContent = '完了';
+  document.getElementById('timer-ring').style.stroke = '#f59e0b';
+  updateTimerRing(1);
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-skip').disabled = true;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('pulse-ring-el').classList.add('hidden');
+}
+
+function stopWorkout() {
+  clearInterval(state.interval);
+  state.running = false;
+  state.phase = 'idle';
+  document.getElementById('exercise-emoji').textContent = '🏃';
+  document.getElementById('exercise-name').textContent = '準備完了';
+  document.getElementById('exercise-desc').textContent = '「スタート」を押してエクササイズを開始';
+  document.getElementById('exercise-duration-badge').textContent = '— 秒';
+  document.getElementById('exercise-intensity-badge').textContent = '—';
+  document.getElementById('timer-display').textContent = '0:00';
+  document.getElementById('timer-phase').textContent = '待機中';
+  updateTimerRing(0);
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-skip').disabled = true;
+  document.getElementById('btn-stop').disabled = true;
+  document.getElementById('pulse-ring-el').classList.add('hidden');
+}
+
+// Hourly notification
+function startHourlyTimer() {
+  hourlySecondsLeft = 3600;
+  hourlyTimer = setInterval(() => {
+    hourlySecondsLeft--;
+    const m = Math.floor(hourlySecondsLeft / 60);
+    const s = hourlySecondsLeft % 60;
+    document.getElementById('hourly-countdown').textContent = `${m}:${String(s).padStart(2, '0')}`;
+    if (hourlySecondsLeft <= 0) {
+      showHourlyNotif();
+      hourlySecondsLeft = 3600;
+    }
+  }, 1000);
+}
+
+function showHourlyNotif() {
+  const banner = document.getElementById('notif-banner');
+  banner.classList.remove('hidden');
+  if (Notification.permission === 'granted') {
+    new Notification('💪 マイクロワークアウトの時間！', { body: '1時間経過しました。少し体を動かしましょう！', icon: '' });
+  }
+  setTimeout(() => banner.classList.add('hidden'), 5000);
+}
+
+// Event listeners
+document.getElementById('btn-start').addEventListener('click', startWorkout);
+document.getElementById('btn-skip').addEventListener('click', () => {
+  clearInterval(state.interval);
+  if (state.phase === 'exercise') {
+    logCompletion(state.currentExercise.name);
+  }
+  nextExercise();
+});
+document.getElementById('btn-stop').addEventListener('click', stopWorkout);
+
+// Request notification permission
+if (Notification.permission === 'default') {
+  Notification.requestPermission();
+}
+
+renderCalendar();
+renderTodayLog();
+renderExerciseList();
+startHourlyTimer();
+</script>
+</body>
+</html>
